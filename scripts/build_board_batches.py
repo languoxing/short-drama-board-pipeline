@@ -28,26 +28,89 @@ REF_LINE = re.compile(r'@图(\d+)＝([^\n]+)')
 CHARS_BLOCK = re.compile(r'【人物设定】\n(.*?)(?=\n【|\Z)', re.S)
 ENV_BLOCK = re.compile(r'【场景环境】\n(.*?)(?=\n【|\Z)', re.S)
 
-TYPE_MAP = [
-    ('多人', re.compile(r'镜(\d+)-(?:三人|多人)整合图')),
-    ('角色', re.compile(r'镜(\d+)-C(\d+)整合图')),
-    ('道具', re.compile(r'镜(\d+)-P(\d+)整合图')),
-    ('场景', re.compile(r'镜(\d+)-(?:场景)?整合图')),
-]
+BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+TYPE_REL = os.path.join('assets', 'asset-types.json')
 
-SKELETON = {
-    '角色': '版式骨架图_角色版.png',
-    '道具': '版式骨架图_道具版.png',
-    '场景': '版式骨架图_场景版.png',
-    '多人': '版式骨架图_多人版.png',
-}
+# 资产类型注册表：由 assets/asset-types.json 驱动，代号单字母，题材无关
+TYPE_DEF = {}
+CODE_TO_NAME = {}
+FALLBACK_SKELETON = '版式骨架图_角色版.png'
+FALLBACK_NAME_TPL = '镜{n}-{code}{c}整合图.png'
+TYPE_MAP_PATH = ''
 
-NAME_TPL = {
-    '角色': '镜{n}-C{c}整合图.png',
-    '道具': '镜{n}-P{c}整合图.png',
-    '场景': '镜{n}-场景整合图.png',
-    '多人': '镜{n}-多人整合图.png',
-}
+
+def load_type_map(path=''):
+    """载入资产类型注册表。表缺失时退回内置类型，保证换环境也能跑。"""
+    global TYPE_DEF, CODE_TO_NAME, FALLBACK_SKELETON, FALLBACK_NAME_TPL, TYPE_MAP_PATH
+    p = path or os.path.join(BASE, TYPE_REL)
+    data = {}
+    if os.path.isfile(p):
+        data = json.load(open(p, encoding='utf-8'))
+        TYPE_MAP_PATH = p
+    TYPE_DEF, CODE_TO_NAME = {}, {}
+    for it in data.get('类型', []):
+        code = str(it.get('代号', '')).strip().upper()
+        name = str(it.get('名称', '')).strip()
+        if not name:
+            continue
+        TYPE_DEF[name] = {'代号': code, '说明': it.get('说明', ''),
+                          '骨架图': it.get('骨架图', ''), '命名': it.get('命名', ''),
+                          '出整合图': bool(it.get('出整合图', True))}
+        if code:
+            CODE_TO_NAME[code] = name
+    FALLBACK_SKELETON = data.get('默认骨架图') or FALLBACK_SKELETON
+    FALLBACK_NAME_TPL = data.get('默认命名') or FALLBACK_NAME_TPL
+    if not TYPE_DEF:
+        builtin = [('角色', 'C', '', ''), ('动物', 'E', '', ''),
+                   ('道具', 'P', '', ''), ('场景', 'S', '', '镜{n}-场景整合图.png'),
+                   ('多人', 'M', '版式骨架图_多人版.png', '镜{n}-多人整合图.png')]
+        for name, code, skel, tpl in builtin:
+            TYPE_DEF[name] = {'代号': code, '说明': '', '骨架图': skel,
+                              '命名': tpl, '出整合图': True}
+            CODE_TO_NAME[code] = name
+
+
+def type_meta(typ):
+    return TYPE_DEF.get(typ, {})
+
+
+def classify_ref(desc):
+    """从 @图N 引用描述判定资产类型。任何写法都返回条目，绝不静默丢弃。"""
+    if re.search(r'镜\d+-(?:三人|多人)整合图', desc):
+        return {'类型': '多人', '代号': 'M', '局部编号': '', '识别告警': ''}
+    m = re.search(r'镜\d+-([A-Z])(\d+)整合图', desc)
+    if m:
+        code, loc = m.group(1), m.group(1) + m.group(2)
+        name = CODE_TO_NAME.get(code)
+        if name:
+            return {'类型': name, '代号': code, '局部编号': loc, '识别告警': ''}
+        return {'类型': code, '代号': code, '局部编号': loc,
+                '识别告警': '代号 %s 未在资产类型注册表登记，按泛资产兜底（骨架图取默认版）' % code}
+    if re.search(r'镜\d+-(?:场景)?整合图', desc):
+        return {'类型': '场景', '代号': 'S', '局部编号': '', '识别告警': ''}
+    m = re.search(r'镜\d+-([^\s，,（()）]+)整合图', desc)
+    if m:
+        tag = m.group(1)
+        return {'类型': tag, '代号': '', '局部编号': '',
+                '识别告警': '整合图命名「%s」未匹配代号规则，按泛资产兜底' % tag}
+    return None
+
+
+def name_of(typ, code, num, loc):
+    d = type_meta(typ)
+    tpl = d.get('命名')
+    c = loc[1:] if (loc and loc[0].isalpha()) else ''
+    if not tpl:
+        code = code or d.get('代号')
+        if not code:
+            # 无代号泛资产：沿用分镜写法，避免同镜多条泛资产重名
+            return '镜{n}-{类型}整合图.png'.format(n=num, 类型=typ)
+        tpl = FALLBACK_NAME_TPL
+    return tpl.format(n=num, c=c, code=code or d.get('代号') or '', 类型=typ)
+
+
+def skeleton_of(typ):
+    return type_meta(typ).get('骨架图') or FALLBACK_SKELETON
 
 
 def split_shots(text):
@@ -69,17 +132,11 @@ def parse_refs(body):
         if '首帧' in desc or '尾帧' in desc:
             first_frame = {'位次': int(num), '描述': desc}
             continue
-        for typ, pat in TYPE_MAP:
-            mm = pat.search(desc)
-            if mm:
-                loc = ''
-                if typ == '角色':
-                    loc = 'C' + mm.group(2)
-                elif typ == '道具':
-                    loc = 'P' + mm.group(2)
-                refs.append({'类型': typ, '局部编号': loc,
-                             '引用原文': desc, '位次': int(num)})
-                break
+        hit = classify_ref(desc)
+        if hit:
+            hit['引用原文'] = desc
+            hit['位次'] = int(num)
+            refs.append(hit)
     return refs, first_frame
 
 
@@ -91,7 +148,7 @@ def index_base(board_dir):
         if '底库图' not in f and '底库定妆图' not in f:
             continue
         allfiles.append(f)
-        m = re.match(r'^(C\d+|E\d+|P\d+|S\d+)', f)
+        m = re.match(r'^([A-Z]\d+)', f)
         if m:
             idx.setdefault(m.group(1), []).append(f)
     return idx, allfiles
@@ -159,7 +216,7 @@ def multi_chars(body):
     m = CHARS_BLOCK.search(body)
     text = m.group(1) if m else body
     ids = []
-    for cid in re.findall(r'\b(C\d{2})\b', text):
+    for cid in re.findall(r'\b([A-Z]\d{2})\b', text):
         if cid not in ids:
             ids.append(cid)
     return ids
@@ -172,13 +229,14 @@ def main():
     ap.add_argument('--out-dir', required=True)
     ap.add_argument('--per-batch', type=int, default=20)
     ap.add_argument('--project', default='')
+    ap.add_argument('--type-map', default='', help='资产类型注册表路径，缺省取包内 assets/asset-types.json')
     args = ap.parse_args()
-
+    load_type_map(args.type_map)
     text = open(args.shots, encoding='utf-8').read()
     shots = split_shots(text)
     idx, allfiles = index_base(args.board_dir)
 
-    jobs, warnings = [], []
+    jobs, warnings, skipped = [], [], []
     for num, body in shots:
         refs, first_frame = parse_refs(body)
         ms = re.search(r'\b(S\d{2})\b', body)
@@ -192,7 +250,14 @@ def main():
                                  '问题': '同镜同资产重复引用，已合并'})
                 continue
             seen.add(key)
-
+            if not type_meta(r['类型']).get('出整合图', True):
+                skipped.append({'镜号': num, '类型': r['类型'], '编号': r['局部编号'],
+                                '引用原文': r['引用原文'],
+                                '原因': '该类型不出整合图（注册表 出整合图=false）'})
+                continue
+            if r.get('识别告警'):
+                warnings.append({'镜号': num, '类型': r['类型'],
+                                 '编号': r['局部编号'], '问题': r['识别告警']})
             desc = r['引用原文']
             loc = r['局部编号']
             state = state_of(desc)
@@ -200,23 +265,7 @@ def main():
             scene = pick_scene(body, scene_id, idx, allfiles,
                                desc if r['类型'] == '场景' else '')
 
-            if r['类型'] in ('角色', '道具'):
-                pre = 'C' if r['类型'] == '角色' else 'P'
-                b = pick_by_name(desc, allfiles, (pre,), state) or pick_by_id(loc, idx, state)
-                if b:
-                    pads.append(b)
-                else:
-                    missing.append('%s 底库图' % (loc or desc.split('（')[0]))
-                if scene:
-                    pads.append(scene)
-
-            elif r['类型'] == '场景':
-                if scene:
-                    pads.append(scene)
-                else:
-                    missing.append('场景底库图（%s）' % (scene_id or '未识别'))
-
-            else:  # 多人
+            if r['类型'] == '多人':
                 got = 0
                 for cid in multi_chars(body):
                     b = pick_by_id(cid, idx, '')
@@ -227,15 +276,31 @@ def main():
                     missing.append('多人整合图缺角色定妆图（已匹配 %d 张）' % got)
                 if scene:
                     pads.append(scene)
+            elif r['类型'] == '场景':
+                if scene:
+                    pads.append(scene)
+                else:
+                    missing.append('场景底库图（%s）' % (scene_id or '未识别'))
+            else:
+                pre = r.get('代号') or ''
+                b = None
+                if len(pre) == 1 and pre.isalpha():
+                    b = pick_by_name(desc, allfiles, (pre,), state) or pick_by_id(loc, idx, state)
+                if b:
+                    pads.append(b)
+                else:
+                    missing.append('%s 底库图' % (loc or desc.split('（')[0]))
+                if scene:
+                    pads.append(scene)
 
             jobs.append({
                 '镜号': num,
                 '类型': r['类型'],
                 '局部编号': loc,
                 '全局编号': '',
-                '导出命名': NAME_TPL[r['类型']].format(
-                    n=num, c=loc[1:] if loc else ''),
-                '骨架图': SKELETON[r['类型']],
+                '导出命名': name_of(r['类型'], r.get('代号', ''), num, loc),
+                '骨架图': skeleton_of(r['类型']),
+                '类型代号': r.get('代号', ''),
                 '垫图': pads,
                 '垫图_缺失': missing,
                 '状态版本': state,
@@ -257,9 +322,9 @@ def main():
     for j in jobs:
         by_batch.setdefault(j['批次'], []).append(j)
 
-    summary = {'角色': 0, '道具': 0, '场景': 0, '多人': 0}
+    summary = {}
     for j in jobs:
-        summary[j['类型']] += 1
+        summary[j['类型']] = summary.get(j['类型'], 0) + 1
 
     for b, items in sorted(by_batch.items()):
         typ = items[0]['类型']
@@ -300,16 +365,21 @@ def main():
         '缺垫图明细': [{'镜号': j['镜号'], '导出命名': j['导出命名'],
                         '缺': j['垫图_缺失']} for j in jobs if j['垫图_缺失']],
         '告警': warnings,
+        '类型表': TYPE_MAP_PATH or '内置默认类型',
+        '类型定义': TYPE_DEF,
+        '跳过条目数': len(skipped),
+        '跳过条目': skipped,
     }
     json.dump(out, open(os.path.join(args.out_dir, '_清单索引.json'), 'w', encoding='utf-8'),
               ensure_ascii=False, indent=2)
 
     print('分镜数 %d ｜ 总条目 %d ｜ 批次 %d' % (len(shots), len(jobs), len(by_batch)))
-    print('分类：角色 %d ｜ 道具 %d ｜ 场景 %d ｜ 多人 %d'
-          % (summary['角色'], summary['道具'], summary['场景'], summary['多人']))
+    print('分类：' + ' ｜ '.join('%s %d' % (k, v) for k, v in summary.items()))
     print('缺垫图条目 %d 条' % out['缺垫图条目数'])
     for d in out['缺垫图明细'][:8]:
         print('   镜%s %s -> %s' % (d['镜号'], d['导出命名'], '、'.join(d['缺'])))
+    if skipped:
+        print('跳过 %d 条（该类型不出整合图）' % len(skipped))
     if warnings:
         print('告警 %d 条（见 _清单索引.json）' % len(warnings))
 

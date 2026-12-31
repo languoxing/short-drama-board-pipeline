@@ -23,8 +23,28 @@ import re
 import struct
 import sys
 
-NAME_OK = re.compile(r'^镜(\d+)-(C\d+|P\d+|场景|多人)整合图(?:[-_（(]?\d*)?\.png$')
-CLASSIFY = re.compile(r'^镜\d+-(C\d+|P\d+|场景|多人)整合图')
+BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+TYPE_REL = os.path.join('assets', 'asset-types.json')
+
+# 命名与归类由资产类型注册表驱动，换题材不改脚本：镜N-<代号+编号|场景|多人|任意标签>整合图
+NAME_OK = re.compile(r'^镜(\d+)-([A-Z]\d+|场景|多人|[^\s（）()\-]+)整合图(?:[-_（(]?\d*)?\.png$')
+CLASSIFY = re.compile(r'^镜\d+-([A-Z]\d+|场景|多人|[^\s（）()\-]+)整合图')
+CODE_TO_NAME = {}
+
+
+def load_type_map(path=''):
+    """读资产类型注册表，取 代号 -> 中文类型名。缺表时退回内置四类。"""
+    global CODE_TO_NAME
+    p = path or os.path.join(BASE, TYPE_REL)
+    CODE_TO_NAME = {'C': '角色', 'E': '动物', 'P': '道具', 'S': '场景', 'V': '载具', 'M': '多人'}
+    if not os.path.isfile(p):
+        return
+    data = json.load(open(p, encoding='utf-8'))
+    for it in data.get('类型', []):
+        code = str(it.get('代号', '')).strip().upper()
+        name = str(it.get('名称', '')).strip()
+        if code and name:
+            CODE_TO_NAME[code] = name
 
 
 def png_size(path):
@@ -42,7 +62,9 @@ def main():
     ap.add_argument('--height', type=int, default=0)
     ap.add_argument('--expect', type=int, default=0)
     ap.add_argument('--report', default='')
+    ap.add_argument('--type-map', default='', help='资产类型注册表路径，缺省取包内 assets/asset-types.json')
     args = ap.parse_args()
+    load_type_map(args.type_map)
 
     rep = {'目录': args.dir, '命中文件': 0, '命名不合规': [], '多版本残留': [],
            '尺寸不符': [], '零字节': [], '无法归类': [], '分类统计': {},
@@ -66,7 +88,10 @@ def main():
             rep['无法归类'].append(f)
         else:
             k = cls.group(1)
-            k = '角色' if k.startswith('C') else '道具' if k.startswith('P') else k
+            if re.match(r'^[A-Z]\d+$', k):
+                k = CODE_TO_NAME.get(k[0], k[0])
+            elif k not in ('场景', '多人'):
+                k = '泛资产'
             rep['分类统计'][k] = rep['分类统计'].get(k, 0) + 1
 
         if not NAME_OK.match(f):
