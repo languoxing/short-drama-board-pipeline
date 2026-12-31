@@ -1,5 +1,29 @@
 # CHANGELOG
 
+## v1.2.0 — 2027-01-01
+
+### 目标：clone 即可跑，不依赖任何本机路径
+
+原包内混入了本机绝对路径，克隆到其他机器后清单校验必然全量失配。本版把「项目侧资料」与「技能包本体」彻底分开：包内只留相对路径与占位符，项目侧文件（分镜全文、资产资料库、输出目录、adb）一律由命令行参数传入。
+
+| 改动 | 文件 | 说明 |
+| --- | --- | --- |
+| 清单路径相对化 | `assets/asset-manifest.json` | 升 `2.0`，删除上游源路径与本机快照路径，改为相对技能根的 `包内路径` |
+| 校验基准改技能根 | `scripts/check_intake.py` | 新增 `BASE`，相对路径一律按 `<技能根>/...` 解析，绝对路径仍兼容 |
+| 禁止换行转换 | `.gitattributes`（新增） | `* -text`、位图 `binary`。否则 `autocrlf` 会把 md/py/ps1 改成 CRLF，sha256 全失配 |
+| 换行差异兜底 | `scripts/check_intake.py` | 文本类扩展名命中哈希不符时，按 LF 归一化再比对一次，通过则记「换行符差异，归一化后一致」 |
+| 分镜缺失友好退出 | `scripts/check_intake.py` | `--shots` 不存在时报中文提示并 `exit 2`，提示该文件属项目侧输入，不再抛 traceback |
+| 示例路径占位化 | `SKILL.md`、`references/00-full-chain.md`、`references/01-spec-freeze.md`、`examples/` 两篇、`scripts/androws-capture.ps1` | `D:\短剧_短视频\<项目>` → `<项目目录>`；ps1 帮助示例 → `<ADB路径>\adb.exe`、`<输出目录>\shot.png` |
+
+### 验证口径
+
+在独立目录重新 `git clone` 后，仅用克隆内的 `scripts/` 与 `assets/asset-manifest.json` 跑 S1 门禁：分镜数、段落缺失、首帧声明、尾帧段、编号冲突均正常，快照校验 10 项一致，退出码 0。四个 Python 脚本在克隆态 `--help` 均 `exit=0`。全仓扫描无本机绝对路径残留。
+
+### 未变
+
+- 阶段划分、门禁项、四类输出命名、七件套均未调整
+- 上游 A1–A5 仍编排既有四技能，方法论不进入本包
+
 ## v1.1.0 — 2027-01-01
 
 ### 范围扩展：下游流水线 → 全链路

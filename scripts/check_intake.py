@@ -34,12 +34,16 @@ SHOT_HEAD = re.compile(r'^第(\d+)分镜\|([^|]+)\|([^\n]*)', re.M)
 FIRST_FRAME = re.compile(r'@图(\d+)＝([^\n]*首帧[^\n]*)')
 
 
-def sha256(path):
-    h = hashlib.sha256()
+# 文本类扩展名：clone 后被 git 换行策略改写（LF<->CRLF）时，可用归一化哈希兜底
+TEXT_EXT = {'.md', '.json', '.py', '.ps1', '.txt', '.yaml', '.yml', '.csv'}
+
+
+def sha256(path, normalize=False):
     with open(path, 'rb') as fp:
-        for chunk in iter(lambda: fp.read(1 << 20), b''):
-            h.update(chunk)
-    return h.hexdigest()
+        data = fp.read()
+    if normalize:
+        data = data.replace(b'\r\n', b'\n')
+    return hashlib.sha256(data).hexdigest()
 
 
 def split_shots(text):
@@ -106,9 +110,16 @@ def main():
                     {'文件': os.path.basename(p), '状态': '缺失'})
                 continue
             cur = sha256(p)
+            ok = cur == e.get('sha256')
+            note = ''
+            if not ok and os.path.splitext(p)[1].lower() in TEXT_EXT:
+                # git clone 后换行被改写时，归一化后仍一致即视为通过
+                if sha256(p, normalize=True) == e.get('sha256'):
+                    ok, note = True, '换行符差异，归一化后一致'
             report['快照校验'].append({
                 '文件': os.path.basename(p),
-                '状态': '一致' if cur == e.get('sha256') else '哈希不符',
+                '状态': '一致' if ok else '哈希不符',
+                **({'备注': note} if note else {}),
             })
 
     report['通过'] = not (report['段落缺失'] or report['编号冲突'] or

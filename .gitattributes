@@ -1,0 +1,11 @@
+# 技能包按字节自洽：assets/asset-manifest.json 里的 sha256 基于文件原始字节。
+# 若允许 git 做换行转换（autocrlf / eol 设置），clone 到不同机器后 md/py/ps1
+# 的哈希会全部失配，门禁 S1 直接判不通过。因此这里统一禁用换行转换。
+* -text
+
+# 位图资产按二进制处理
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.webp binary
