@@ -21,6 +21,10 @@ import os
 import re
 import sys
 
+# 技能根目录：本脚本位于 <技能根>/scripts/，清单内的相对路径一律以此为基准，
+# 任何克隆位置都可校验，不依赖本机或外部绝对路径。
+BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
 REQUIRED = [
     '场景环境', '人物设定', '本镜引用参考图', '完整动作流程',
     '全局负面提示词', '专属负面提示词', '运镜设计', '声纹锁定',
@@ -58,6 +62,10 @@ def main():
     report = {'分镜数': 0, '段落缺失': [], '首帧未声明': [],
               '尾帧段缺失': [], '编号冲突': [], '快照校验': [], '通过': True}
 
+    if not os.path.exists(args.shots):
+        print('错误：找不到分镜文件 %s' % args.shots)
+        print('提示：--shots 指向项目侧分镜全文，不属于本技能包内容。')
+        sys.exit(2)
     text = open(args.shots, encoding='utf-8').read()
     shots = split_shots(text)
     report['分镜数'] = len(shots)
@@ -86,11 +94,13 @@ def main():
             report['编号冲突'].append(
                 {'问题': '分镜引用了资料库中不存在的编号', '编号': unknown})
 
-    # 4 快照 SHA256
+    # 4 快照 SHA256（相对路径基于技能根解析，绝对路径也兼容）
     if args.manifest and os.path.exists(args.manifest):
         man = json.load(open(args.manifest, encoding='utf-8'))
         for e in man.get('条目', []):
-            p = e.get('快照路径', '')
+            p = e.get('包内路径') or e.get('快照路径', '')
+            if not os.path.isabs(p):
+                p = os.path.join(BASE, p)
             if not os.path.exists(p):
                 report['快照校验'].append(
                     {'文件': os.path.basename(p), '状态': '缺失'})

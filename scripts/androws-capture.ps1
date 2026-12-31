@@ -13,11 +13,11 @@
     tap     | 在目标 display 上点击
 
 .EXAMPLE
-    $env:ANDROWS_ADB = 'C:\path\to\adb.exe'
+    $env:ANDROWS_ADB = '<ADB路径>\adb.exe'
     .\androws-capture.ps1 -DeviceId emulator-5554 -PackageName com.example.app -Action status
 
 .EXAMPLE
-    .\androws-capture.ps1 -Action capture -OutFile D:\out\shot.png
+    .\androws-capture.ps1 -Action capture -OutFile <输出目录>\shot.png
 #>
 param(
     [Parameter(Mandatory = $true)]
