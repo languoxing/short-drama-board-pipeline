@@ -79,3 +79,16 @@
 | S7 整合图 QC | 判命名合规、按类型归类统计 |
 
 四处的类型口径只有这一个来源。改口径只改 `asset-types.json`，不要改脚本里的常量。
+
+## 负面词与类型联动
+
+类型不只决定命名与骨架，也决定负向词分层。新增或修改类型时必须同步 `assets/negative-layers.json` 的「类型层」，否则该类型只吃基础层与题材层，正向要求与负向词会互斥（典型反例：动物图带「真实动物」、多人图带「多余角色」）。
+
+新增类型四步：
+
+1. 在 `assets/asset-types.json` 注册代号、名称、骨架图与命名模板；
+2. `scripts/build_board_batches.py` 与 `scripts/check_board.py` 走注册表，无需改代码；
+3. 在 `references/12-asset-types.md` 补该类型处理规范；
+4. 在 `assets/negative-layers.json` 的「类型层」补 `移除` 与 `追加` 两组词，然后跑 `python scripts/compose_negative.py --check`，冲突组合须为 0。
+
+未登记类型一律走 `泛资产` 兜底并在批次清单告警，不得静默丢弃。
