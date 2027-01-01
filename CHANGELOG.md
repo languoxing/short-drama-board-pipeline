@@ -1,5 +1,22 @@
 # CHANGELOG
 
+## v1.6.2 — 2027-01-01
+
+### 目标：去掉与外部上游包的二选一，本包单包闭环
+
+移除功能重叠的 7 个外部技能后，`SKILL.md` 边界表原有一行仍指向 `ai-shortdrama-asset-pipeline`（真人与写实短剧上游五工序，与 A 段二选一）。该技能已卸载，此行会形成悬空引用，改为指向本技能：
+
+| 位置 | 原内容 | 改后 |
+| --- | --- | --- |
+| `SKILL.md` 边界表「真人与写实短剧上游五工序」 | 上游包 `ai-shortdrama-asset-pipeline`，与 A 段**二选一** | 本技能，A0–A6 即覆盖该段全部工序，原外部上游包已移除，不再二选一 |
+
+连带清理（本机环境，不属于仓库内容）：
+
+- 卸载 7 个功能重叠技能：`ai-shortdrama-asset-pipeline`、`ai-short-drama-production`、`ai-storyboard-director`、`character-asset`、`drama-character-sheet`、`prop-asset`、`scene-asset`
+- 本包内除此行外无其他引用（全包扫 `.md/.py/.json/.ps1` 确认）
+
+验证：`compose_style.py --check` 错误 0、告警 0；`compose_negative.py --check` 3840 组合冲突 0；全包无悬空技能引用。
+
 ## v1.6.1 — 2027-01-01
 
 ### 目标：确认换了画风之后全链不跑偏
