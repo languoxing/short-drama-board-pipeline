@@ -1,5 +1,28 @@
 # CHANGELOG
 
+## v1.5.0 — 2027-01-01
+
+### 目标：一条线单包跑完，不再分技能
+
+起因：用户要的是一条线——写小说文章（出大纲→写正文）→按小说转剧本→按剧本设计资产→按剧本分镜→交付所有资产提示词＋分镜提示词，一个技能从头跑到尾。v1.4.0 及之前，A3 剧本、A4 资产、A5 分镜三段仍靠调用外部技能 `novel-to-script`／`asset-extraction`／`storyboard-script`，换环境就断，还得额外装三个技能，链路上出现"分技能"的断层。
+
+本次把三段方法论整体并入本技能，A0–A6 七段全部由本技能直接执行，外部技能依赖归零。
+
+| 改动 | 文件 | 说明 |
+| --- | --- | --- |
+| A3 剧本并入 | `references/14-script-conversion.md`（新增） | `novel-to-script` 全文并入：岗位人设、六行场次模板、场次连续与不新增人物纪律、输出模板；A3 由本技能直接执行 |
+| A5 分镜并入 | `references/15-storyboard-writing.md`（新增） | `storyboard-script` 全文并入：逐镜九字段模板、负面提示词模块、在场控制句式、题材适配速查、违禁词库、输出自检；A5 由本技能直接执行 |
+| A4 资产并入 | `references/16-asset-extraction.md`（新增） | `asset-extraction` 全文并入：资产资料库模板、底库锚定图模板、整合图五格终版全套（填空变量表／@图n落位／垫图顺序／视图区硬锁／版式硬锁／声纹格）、公共段拼接公式、降级排查序；A4 由本技能直接执行 |
+| 整合图示例并入 | `references/17-integration-sheet-example.md`（新增） | 原 `asset-extraction` 的镜1-C01 填空对照示例附件 |
+| 负向词口径声明 | 14／15／16 头部 | 三份并入文件内的旧负向整串仅作历史参照，实际拼装一律走 `assets/negative-layers.json`＋`scripts/compose_negative.py`，防止与 v1.4.0 的单一真源冲突 |
+| 分工表改写 | `SKILL.md` | A3／A4／A5 执行方由外部技能名改为「本技能（对应 reference）」；「不做」段删去「不重写上游技能方法论」 |
+| 边界段改写 | `SKILL.md` | 「上游各段调用既有技能执行」改为「A0–S10 全部单包执行，不要求另外安装技能」 |
+| 全链契约改写 | `references/00-full-chain.md` | 三段执行方改本技能；各段「交给 xxx」改为「由本技能执行，见 <reference>」；删除「上游技能未安装时的降级规则」，改为「全链内置，无外部依赖」与缺件处理四步 |
+| description 更新 | `SKILL.md` | 明示七段方法论全部内置、不依赖任何外部技能、一个包跑完整条线 |
+| 已知坑第 11 条改写 | `SKILL.md` | 「写文章段不靠外挂」扩为「全链不靠外挂」，并补段内返工判据 |
+
+不变的部分：S0–S10 下游门禁、`assets/asset-types.json` 类型注册表、`assets/negative-layers.json` 负向词分层、`assets/asset-manifest.json` 快照校验、A6 提示词交付口径，均未改动。
+
 ## v1.4.0 — 2027-01-01
 
 ### 目标：负向词单一真源可跑通全题材，写文章段换成《人味逻辑》
