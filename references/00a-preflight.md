@@ -47,15 +47,15 @@ python scripts/compose_style.py --for-genre 民俗惊悚
 
 输出该题材可用画风与禁配清单。速查：
 
-| 题材 | 首选 | 备选 | 别用 |
+| 题材 | 首选 | 备选 | 别用（禁配） |
 | --- | --- | --- | --- |
-| 民俗惊悚 | folk_horror 民俗恐怖暗调 | film_real、guoman3d | scifi_hard |
-| 都市悬疑 | noir_dark 黑色悬疑冷调 | film_real、urban_soft | — |
-| 古装权谋 | ancient_palace 古装权谋质感 | ink_wash、guoman3d | cyber_neon、scifi_hard |
+| 民俗惊悚 | folk_horror 民俗恐怖暗调 | film_real、guoman3d | scifi_hard、cyber_neon |
+| 都市悬疑 | noir_dark 黑色悬疑冷调 | film_real、urban_soft | wasteland、ancient_palace |
+| 古装权谋 | ancient_palace 古装权谋质感 | ink_wash、guoman3d | cyber_neon、scifi_hard、war_gritty、wasteland |
 | 恐怖 | folk_horror | noir_dark、anime_cel | urban_soft |
-| 战争 | war_gritty 战争脏写实 | film_real、wasteland | ancient_palace、cyber_neon、anime_cel |
-| 赛博朋克 | cyber_neon 赛博霓虹 | scifi_hard | ancient_palace、ink_wash、noir_dark |
-| 科幻 | scifi_hard 硬科幻工业 | cyber_neon、wasteland | film_real、folk_horror、ancient_palace |
+| 战争 | war_gritty 战争脏写实 | film_real、wasteland | guoman3d、urban_soft、anime_cel |
+| 赛博朋克 | cyber_neon 赛博霓虹 | scifi_hard | ink_wash、noir_dark、war_gritty、ancient_palace、folk_horror |
+| 科幻 | scifi_hard 硬科幻工业 | cyber_neon、wasteland | film_real、ink_wash、ancient_palace、folk_horror |
 | 不限 | 按故事主场景定 | — | — |
 
 禁配只做告警不阻断；确要用，在立项卡「禁忌清单」里写明理由并留档。

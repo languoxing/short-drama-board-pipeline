@@ -101,8 +101,55 @@ def check_templates(styles):
     return bad
 
 
+NEG_PREFIX = '非无不禁忌免'
+
+
+def _hit(pos, w):
+    """pos 里是否真的把 w 当正向要素写了。排除「非XX／无XX／禁XX」这类否定语境，
+    否定词与目标词之间允许夹一个连词（如「禁鱼眼与超广角拉伸」）。
+    """
+    start = 0
+    while True:
+        i = pos.find(w, start)
+        if i < 0:
+            return False
+        window = pos[max(0, i - 4):i]
+        if not any(c in NEG_PREFIX for c in window):
+            return True
+        start = i + 1
+
+
+def check_clash(styles, layers):
+    """画风正向句与该片负向词的语义对撞扫描。
+
+    正向说要画、负向说不要，模型收到的是空转指令。已禁配的组合豁免；
+    预设里登记为「已知同形词」的豁免（如 guoman3d 首句「CG动漫角色」与基础层「动漫」）。
+    """
+    bad = 0
+    base = layers['基础层']['词条']
+    genres = layers['题材层']['预设']
+    for sid, d in styles['预设'].items():
+        pos = d['画风前缀'] + d['光色'] + d['材质'] + d['镜头倾向']
+        same = set(d.get('已知同形词', []))
+        removed = set(d.get('负向移除', []))
+        for g, negs in genres.items():
+            if g == '不限' or g in d['禁配题材']:
+                continue
+            hits = [w for w in negs if w not in removed and w not in same and _hit(pos, w)]
+            if hits:
+                bad += 1
+                print('错 %s × %s 画风正向与题材负向对撞: %s（要么改画风句，要么把题材加进禁配）' % (
+                    sid, g, '、'.join(hits)))
+        hits = [w for w in base if w not in removed and w not in same and _hit(pos, w)]
+        if hits:
+            bad += 1
+            print('错 %s 画风正向与基础层负向对撞: %s' % (sid, '、'.join(hits)))
+    return bad
+
+
 def check(styles, layers):
     bad = check_templates(styles)
+    bad += check_clash(styles, layers)
     warn = 0
     presets = styles['预设']
     genres = layers['题材层']['预设']
@@ -199,14 +246,20 @@ def main():
         if g not in layers['题材层']['预设']:
             print('题材未登记: %s（可用: %s）' % (g, '、'.join(layers['题材层']['预设'])), file=sys.stderr)
             return 2
-        ok, no = [], []
+        rec, ok, no = [], [], []
         for sid, d in styles['预设'].items():
-            (no if g in d['禁配题材'] else ok).append('%s（%s）' % (sid, d['名称']))
-        print('题材 %s 可用画风 %d 个:' % (g, len(ok)))
-        print('  ' + '、'.join(ok))
-        if no:
-            print('禁配（要用须在立项卡写明理由）:')
-            print('  ' + '、'.join(no))
+            label = '%s（%s）' % (sid, d['名称'])
+            if g in d['禁配题材']:
+                no.append(label)
+            elif g in d['适配题材']:
+                rec.append(label)
+            else:
+                ok.append(label)
+        print('题材 %s' % g)
+        print('  推荐 %d 个：%s' % (len(rec), '、'.join(rec) or '无'))
+        print('  可用 %d 个：%s' % (len(ok), '、'.join(ok) or '无'))
+        print('  禁配 %d 个：%s' % (len(no), '、'.join(no) or '无'))
+        print('  说明：推荐＝该画风已声明适配本题材；可用＝未声明但对撞扫描无冲突，用前按 08-board-qc 出一个角色整合图验；禁配＝正向与题材负向打架，确要使用须在立项卡写明理由。')
         return 0
 
     if args.check:
